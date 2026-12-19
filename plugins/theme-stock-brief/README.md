@@ -13,6 +13,7 @@
 | `data/history/` | 주간 스냅샷 |
 | `assets/template.html` | 두 시장이 함께 쓰는 페이지 템플릿 |
 | `scripts/build.py` | 검증, 페이지·메일 생성, 스냅샷 |
+| `scripts/fetch_us.py` | 커넥터 없이 미국 종가·수익률과 금리·환율·유가 받기 |
 | `scripts/update.py` | 종목 수익률·거시 시리즈를 JSON에 반영 |
 | `scripts/check_render.js` | 헤드리스 브라우저로 렌더 오류 확인 |
 | `references/` | 태그·점수 규칙, 데이터 출처와 제약 |

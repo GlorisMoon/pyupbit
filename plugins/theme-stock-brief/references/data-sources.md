@@ -4,7 +4,9 @@
 
 | 데이터 | 도구 | 비고 |
 |---|---|---|
-| 미국 종목 종가·수익률·Zacks Rank·선행 PER·P/S·실적일 | Zacks `compare_stocks` | 2~10개씩 받지만 지원 안 되는 티커가 하나라도 있으면 묶음 전체가 실패합니다. 5개씩 부르고, 실패하면 나눠서 다시 부릅니다. QNT, SKHY는 미지원 |
+| 미국 종목 종가·1주·4주·연초 대비 수익률, S&P 500 | `scripts/fetch_us.py` | 커넥터 없이 Yahoo Finance 차트 API에서 일별 종가를 받아 계산합니다. 환경 네트워크에 `query1.finance.yahoo.com` 허용이 필요합니다. 비공식 API라 형식이 바뀌면 실패할 수 있습니다 (Stooq는 브라우저 확인 페이지를 돌려줘 예비로 쓸 수 없습니다) |
+| 미 10년물·원/달러·유로/달러·WTI 근월물 | `scripts/fetch_us.py --macro` | 최근 종가와 이번 달 평균. WTI는 선물 근월물이라 현물과 조금 다릅니다 |
+| Zacks Rank·선행 PER·P/S·실적일 (스크립트 실패 시 종가·수익률도) | Zacks `compare_stocks` | 2~10개씩 받지만 지원 안 되는 티커가 하나라도 있으면 묶음 전체가 실패합니다. 5개씩 부르고, 실패하면 나눠서 다시 부릅니다. QNT, SKHY는 미지원 |
 | 미국 국채금리 | FMP `economics` `treasury-rates` | 무료 플랜에서 동작. 날짜를 좁게(from=to) 주면 응답이 짧습니다 |
 | 미국 대형주 일별 종가 | FMP `chart` `historical-price-eod-light` | 일부 대형주만. ETF·소형주·한국 종목은 플랜 제한 |
 | 원/달러, 유로/달러 | Alpha Vantage `FX_MONTHLY` | 하루 25회, 초당 1회 제한 |

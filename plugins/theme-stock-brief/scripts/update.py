@@ -67,8 +67,10 @@ def fmt_px(px, market):
 
 def cmd_apply(m, path, args):
     d, metrics = load(m), json.loads(Path(path).read_text(encoding="utf-8"))
-    hit = set()
+    hit, kmap = set(), {}
     for c in companies(d):
+        if c.get("c") and c.get("k") is not None:
+            kmap[c["c"]] = c["k"]
         mt = metrics.get(c.get("c"))
         if mt is None or c.get("k") is None:
             continue
@@ -87,13 +89,16 @@ def cmd_apply(m, path, args):
         hit.add(c["c"])
     for t in d.get("tiles", []):
         mt = metrics.get(t.get("c"))
-        if not mt or mt.get("ytd") is None:
+        if not mt:
             continue
-        t["value"] = pct(mt["ytd"])
-        t["dir"] = "up" if mt["ytd"] > 0 else "down" if mt["ytd"] < 0 else ""
+        if mt.get("ytd") is not None:
+            t["value"] = pct(mt["ytd"])
+            t["dir"] = "up" if mt["ytd"] > 0 else "down" if mt["ytd"] < 0 else ""
         if t.get("noteTpl"):
-            t["note"] = t["noteTpl"].format(px=fmt_px(mt.get("px", 0), m), rank=mt.get("rank", "–"),
-                                            w1=pct(mt.get("w1", 0)), w4=pct(mt.get("w4", 0)))
+            k = kmap.get(t["c"], {})  # already updated above; keeps old rank/w1/w4 when metrics lack them
+            num = lambda f: pct(k[f]) if isinstance(k.get(f), (int, float)) else "–"
+            t["note"] = t["noteTpl"].format(px=k.get("px") or fmt_px(mt.get("px", 0), m),
+                                            rank=k.get("rank", "–"), w1=num("w1"), w4=num("w4"))
     as_of = opt(args, "--as-of")
     if as_of:
         d["meta"]["asOf"] = as_of

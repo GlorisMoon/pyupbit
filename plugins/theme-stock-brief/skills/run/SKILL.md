@@ -17,7 +17,8 @@ description: 한국·미국 AI·양자·로봇 밸류체인 주간 분석을 실
 ## 0. 도구가 없을 때
 
 - 작업 폴더에 `pyupbit` 저장소가 없으면 `add_repo`(owner `glorismoon`, repo `pyupbit`, access `push`)로 추가하고 안내된 대로 clone 합니다.
-- Zacks·FMP·Alpha Vantage 도구가 없으면 WebSearch로 대표 종목(엔비디아·마이크론·아이온큐·테슬라 등)과 미국 10년물 금리만 갱신하고, `meta.asOf`에 "웹 검색 기준"이라고 적습니다. 갱신하지 못한 종목은 그대로 둡니다.
+- 미국 종가·수익률과 금리·환율·유가는 `scripts/fetch_us.py`로 커넥터 없이 받습니다 (2·3단계). Zacks가 없으면 Zacks Rank·PER·P/S만 지난 값으로 남습니다.
+- 스크립트도 네트워크 때문에 실패하고 Zacks·FMP·Alpha Vantage도 없으면, WebSearch로 찾을 수 있는 종목과 미국 10년물 금리만 갱신하고 `meta.asOf`에 "웹 검색 기준"이라고 적습니다. 갱신하지 못한 종목은 그대로 둡니다.
 - Gmail 도구가 없으면 초안 대신 `out/email.html` 경로를 보고합니다.
 - 어떤 도구가 없었는지는 마지막 보고에 반드시 적습니다.
 
@@ -31,20 +32,26 @@ python3 scripts/build.py check
 
 ## 2. 미국 종목 수익률 (us)
 
-1. `python3 scripts/update.py tickers us`로 대상 티커를 받습니다.
-2. Zacks `compare_stocks`를 5개씩 묶어 호출합니다 (`section: "CREC"`가 가장 짧습니다). 묶음 하나가 실패하면 티커를 나눠 다시 부르고, 끝까지 실패하는 티커(예: QNT, SKHY)는 건너뜁니다.
-3. 각 티커에서 다음 값을 뽑아 `metrics.json`(스크래치 폴더)에 씁니다.
-   - `px` ← `price.previous_day.close`
-   - `ytd` ← `price.percent_chg.ytd`, `w4` ← `price.percent_chg.4_week`, `w1` ← `price.percent_chg.1_week`
-   - `rank` ← `zacks_rank.value`
-   - `pe` ← `pe.pe_f1` (없으면 `null` → "적자"로 표시), `ps` ← `price.ratio.to_sales`
-4. `python3 scripts/update.py apply us metrics.json --as-of "<종가일> 종가 (Zacks, <갱신일> 갱신)"`
-5. S&P 500 추정치 타일: 아무 종목의 `ytd`와 `relative_ytd_percent_chg.ytd`로 `(1+ytd/100)/(1+rel/100)-1`을 계산해 `tiles`의 S&P 500 값을 고칩니다.
-6. Zacks에 없는 종목(퀀티뉴엄 등)은 WebSearch로 최근 종가를 찾아 해당 회사의 `k.px`와 `p`를 고칩니다.
+1. 시세 스크립트로 전 종목의 종가와 1주·4주·연초 대비 수익률을 받습니다. 커넥터가 없어도 동작합니다.
+   ```bash
+   python3 scripts/fetch_us.py --out <스크래치>/metrics.json
+   ```
+   - 출력의 `fetched N/44`, 종가일, 실패 종목, S&P 500 줄을 확인합니다.
+   - 네트워크가 막혀 전부 실패하면 (`query1.finance.yahoo.com` 허용 필요) 2번의 Zacks, 그다음 웹 검색으로 넘어갑니다.
+2. Zacks `compare_stocks`가 있으면 Zacks Rank·선행 PER·P/S만 받아 같은 metrics.json의 티커에 `rank`, `pe`, `ps`로 더합니다. 종가·수익률은 스크립트 값을 그대로 둡니다. 스크립트가 실패한 종목만 Zacks 값으로 채웁니다.
+   - 5개씩 묶어 호출합니다 (`section: "CREC"`가 가장 짧습니다). 묶음 하나가 실패하면 나눠 다시 부르고, 끝까지 실패하는 티커(예: QNT, SKHY)는 건너뜁니다.
+   - `rank` ← `zacks_rank.value`, `pe` ← `pe.pe_f1` (없으면 `null` → "적자"), `ps` ← `price.ratio.to_sales`
+   - 스크립트가 실패한 종목: `px` ← `price.previous_day.close`, `ytd`·`w4`·`w1` ← `price.percent_chg.ytd`·`4_week`·`1_week`
+3. `python3 scripts/update.py apply us metrics.json --as-of "<종가일> 종가 (Yahoo Finance 시세, Zacks Rank·PER은 <Zacks 날짜 또는 '지난 값'>, <갱신일> 갱신)"`
+4. S&P 500 타일은 스크립트가 출력한 지수와 연초 대비 값으로 고칩니다. 스크립트가 실패했으면 Zacks의 `ytd`와 `relative_ytd_percent_chg.ytd`로 `(1+ytd/100)/(1+rel/100)-1`을 계산합니다.
+5. 스크립트와 Zacks 모두에서 못 받은 종목(퀀티뉴엄 등)은 WebSearch로 최근 종가를 찾아 해당 회사의 `k.px`와 `p`를 고치고, 그래도 없으면 지난 값을 둡니다.
 
 ## 3. 거시 지표 (us, kr 공통)
 
-| 지표 id | 도구 | 넣는 법 |
+먼저 `python3 scripts/fetch_us.py --macro --out <스크래치>/macro.json`으로 `ust`·`fx`·`usd`·`wti`의 최근 종가와 이번 달 평균을 받습니다. 실패한 지표만 아래 표의 도구로 받습니다.
+WTI는 근월물 선물 가격이라 현물과 조금 다를 수 있습니다. 월평균은 그 달 거래일이 다 찬 뒤에 넣고, 진행 중인 달은 `monthDays`를 함께 적습니다.
+
+| 지표 id | 스크립트 실패 시 도구 | 넣는 법 |
 |---|---|---|
 | `ust` | FMP `economics` `treasury-rates` (from=to=최근 영업일) | `update.py set-series <m> ust <월> <year10>` |
 | `wti` | Alpha Vantage `WTI` (monthly) | 새 월평균이 나왔을 때만 `set-series <m> wti <월> <값>` |
