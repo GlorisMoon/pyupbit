@@ -8,8 +8,9 @@
         plus the S&P 500 level and its year-to-date change.
 
   fetch_us.py --macro [--out macro.json]
-        Latest close and current-month average for the macro series the tool tracks:
+        Latest value and current-month average for the macro series the tool tracks:
         US 10-year yield (ust), USD/KRW (fx), EUR/USD (usd), WTI front month (wti).
+        FX and futures trade around the clock, so their latest value can be a live price.
 
 Returns are measured from the last close: w1 against the last close at least 7 calendar
 days earlier, w4 against 28 days earlier, ytd against the last close of the previous year.
@@ -56,10 +57,16 @@ def yahoo(symbol, start):
     res = json.loads(get(url))["chart"]["result"][0]
     offset = res["meta"].get("gmtoffset", 0)
     closes = res["indicators"]["quote"][0]["close"]
-    out = []
-    for ts, c in zip(res.get("timestamp") or [], closes):
-        if c is not None:
-            out.append((datetime.fromtimestamp(ts + offset, timezone.utc).date(), float(c)))
+    local = lambda ts: datetime.fromtimestamp(ts + offset, timezone.utc).date()
+    out = [(local(ts), float(c)) for ts, c in zip(res.get("timestamp") or [], closes) if c is not None]
+    # Yahoo leaves the latest daily bar's close empty for a while and reports that close only as
+    # regularMarketPrice. Use it once that session is over, never an intraday price.
+    meta = res["meta"]
+    price, at = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+    reg = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    closed = at and (at < reg.get("start", at + 1) or time.time() >= reg.get("end", float("inf")))
+    if price is not None and closed and (not out or out[-1][0] < local(at)):
+        out.append((local(at), float(price)))
     return out
 
 
